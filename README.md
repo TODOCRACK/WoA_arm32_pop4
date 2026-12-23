@@ -3,6 +3,7 @@ Futuro port de Windows ARM32 10.0.15035.0 (proveniente del Lumia 550) para el Al
 
 BIOS UEFI EXPERIMENTAL arrancable con la imagen fastboot de mi R.E.P.O
 Versión V3 (Con log de botones en pantalla :P)
+
 uefi-pop4-v3.img
 
 Comparativa Técnica
