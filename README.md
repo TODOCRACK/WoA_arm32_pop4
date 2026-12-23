@@ -1,7 +1,7 @@
 # WoA_arm32_pop4
 Futuro port de Windows 10 ARM32 (Build 10.0.15035.0) (proveniente del Lumia 550) para el Alcatel POP4
 
-BIOS UEFI EXPERIMENTAL arrancable con la imagen fastboot de mi R.E.P.O (basada en EDKA II)
+BIOS UEFI EXPERIMENTAL arrancable con la imagen fastboot de mi R.E.P.O (basada en EDEKA II)
 Versión V3 (Con log de botones en pantalla :P)
 
 uefi-pop4-v3.img
