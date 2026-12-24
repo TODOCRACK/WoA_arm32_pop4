@@ -1,0 +1,23 @@
+[Defines]
+  INF_VERSION    = 0x00010005
+  BASE_NAME      = KeysDxe
+  FILE_GUID      = 8d2b6c51-9a0f-4f38-b1c7-6e4a2d9f7a23
+  MODULE_TYPE    = UEFI_DRIVER
+  VERSION_STRING = 1.0
+  ENTRY_POINT    = KeysEntry
+[Sources]
+  KeysDxe.c
+[Packages]
+  MdePkg/MdePkg.dec
+  EmbeddedPkg/EmbeddedPkg.dec
+  MSM8909Pkg/MSM8909Pkg.dec
+[LibraryClasses]
+  UefiDriverEntryPoint
+  UefiBootServicesTableLib
+  DebugLib
+  IoLib
+  TimerLib
+[Protocols]
+  gEfiDevicePathProtocolGuid
+  gPlatformVirtualKeyboardProtocolGuid
+  gEFIDroidKeypadDeviceProtocolGuid

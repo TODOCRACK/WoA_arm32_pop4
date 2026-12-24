@@ -1,0 +1,608 @@
+diff --git a/BootShim/BootShim.S b/BootShim/BootShim.S
+index 97ce5c0..cdbf9f1 100644
+--- a/BootShim/BootShim.S
++++ b/BootShim/BootShim.S
+@@ -2,6 +2,10 @@
+ .text
+ .globl _start
+ _start:
++	b		start
++	.org	0x24
++	.word	0x016f2818, 0, 0
++start:
+ 	/* see if we need to relocate */
+ 	adr			r0, _Payload 	//Load the payload adress into r0
+ 
+diff --git a/MSM8909Pkg/CommonDsc.dsc.inc b/MSM8909Pkg/CommonDsc.dsc.inc
+index f6024bb..4614c6e 100644
+--- a/MSM8909Pkg/CommonDsc.dsc.inc
++++ b/MSM8909Pkg/CommonDsc.dsc.inc
+@@ -264,7 +264,7 @@
+   # PcdPrePiCpuMemorySize
+   #
+   gEmbeddedTokenSpaceGuid.PcdPrePiCpuIoSize|0
+-  gEmbeddedTokenSpaceGuid.PcdPrePiStackBase|0x00C00000
++  gEmbeddedTokenSpaceGuid.PcdPrePiStackBase|0x80C00000
+   gEmbeddedTokenSpaceGuid.PcdPrePiStackSize|0x00040000      # 256K stack
+   gEfiMdePkgTokenSpaceGuid.PcdMaximumUnicodeStringLength|1000000
+   gEfiMdePkgTokenSpaceGuid.PcdMaximumAsciiStringLength|1000000
+diff --git a/MSM8909Pkg/Drivers/SimpleFbDxe/SimpleFbDxe.c b/MSM8909Pkg/Drivers/SimpleFbDxe/SimpleFbDxe.c
+index 8c65ed0..6a75d91 100644
+--- a/MSM8909Pkg/Drivers/SimpleFbDxe/SimpleFbDxe.c
++++ b/MSM8909Pkg/Drivers/SimpleFbDxe/SimpleFbDxe.c
+@@ -270,12 +270,16 @@ SimpleFbDxeInitialize
+     mDisplay.Mode->Info->VerticalResolution = MipiFrameBufferHeight;
+ 
+     /* SimpleFB runs on a8r8g8b8 (VIDEO_BPP32) for arm Lumia devices */
+-    UINT32 LineLength = MipiFrameBufferWidth * VNBYTES(VIDEO_BPP32);
++    UINT32 LineLength = MipiFrameBufferWidth * 3;
+     UINT32 FrameBufferSize = LineLength * MipiFrameBufferHeight;
+     UINT32 FrameBufferAddress = MipiFrameBufferAddr;
+ 
+     mDisplay.Mode->Info->PixelsPerScanLine = MipiFrameBufferWidth;
+-    mDisplay.Mode->Info->PixelFormat = PixelRedGreenBlueReserved8BitPerColor;
++    mDisplay.Mode->Info->PixelFormat = PixelBitMask;
++    mDisplay.Mode->Info->PixelInformation.RedMask = 0x00FF0000;
++    mDisplay.Mode->Info->PixelInformation.GreenMask = 0x0000FF00;
++    mDisplay.Mode->Info->PixelInformation.BlueMask = 0x000000FF;
++    mDisplay.Mode->Info->PixelInformation.ReservedMask = 0;
+     mDisplay.Mode->SizeOfInfo = sizeof(EFI_GRAPHICS_OUTPUT_MODE_INFORMATION);
+     mDisplay.Mode->FrameBufferBase = FrameBufferAddress;
+     mDisplay.Mode->FrameBufferSize = FrameBufferSize;
+diff --git a/MSM8909Pkg/Include/Configuration/DeviceMemoryMap.h b/MSM8909Pkg/Include/Configuration/DeviceMemoryMap.h
+index e681319..6a545d5 100644
+--- a/MSM8909Pkg/Include/Configuration/DeviceMemoryMap.h
++++ b/MSM8909Pkg/Include/Configuration/DeviceMemoryMap.h
+@@ -57,51 +57,18 @@ typedef struct {
+ #define UNCACHED_UNBUFFERED_XN ARM_MEMORY_REGION_ATTRIBUTE_UNCACHED_UNBUFFERED
+ 
+ static ARM_MEMORY_REGION_DESCRIPTOR_EX gDeviceMemoryDescriptorEx[] = {
+-//                                                    EFI_RESOURCE_ EFI_RESOURCE_ATTRIBUTE_        ARM_REGION_ATTRIBUTE_
+-//MemBase,   MemSize,   MemLabel(32 Char.), BuildHob, ResourceType, ResourceAttribute, MemoryType, CacheAttributes
+-
+-//------------- DDR Regions ------},
+-{0x00010000, 0x00011000, "DBI Dump",         NoHob,  MMAP_IO, INITIALIZED, Conv,   NS_DEVICE},
+-{0x00100000, 0x00100000, "HLOS 0",           AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK},
+-{0x00200000, 0x00100000, "UEFI FD",          AddMem, SYS_MEM, SYS_MEM_CAP, BsCode, WRITE_BACK},
+-{0x00300000, 0x00040000, "MPPark Code",      AddMem, MEM_RES, UNCACHEABLE, RtCode, UNCACHED_UNBUFFERED},
+-{0x00340000, 0x00040000, "Reser. Uncached1", AddMem, SYS_MEM, SYS_MEM_CAP, BsData, UNCACHED_UNBUFFERED},
+-{0x00380000, 0x00001000, "FBPT Payload",     AddMem, SYS_MEM, SYS_MEM_CAP, RtData, UNCACHED_UNBUFFERED},
+-{0x00381000, 0x00004000, "DBG2",             AddMem, SYS_MEM, SYS_MEM_CAP, RtData, UNCACHED_UNBUFFERED},
+-{0x00385000, 0x00001000, "Capsule Header",   AddMem, SYS_MEM, SYS_MEM_CAP, RtData, UNCACHED_UNBUFFERED},
+-{0x00386000, 0x00003000, "TPM Control Area", AddMem, SYS_MEM, SYS_MEM_CAP, RtData, UNCACHED_UNBUFFERED},
+-{0x00389000, 0x00001000, "UEFI Info Block",  AddMem, SYS_MEM, SYS_MEM_CAP, RtData, UNCACHED_UNBUFFERED},
+-{0x0038A000, 0x00076000, "Reser. Uncached0", AddMem, SYS_MEM, SYS_MEM_CAP, BsData, UNCACHED_UNBUFFERED},
+-{0x00400000, 0x00800000, "Display Reserved", AddMem, MEM_RES, WRITE_THROUGH, MaxMem, WRITE_THROUGH},
+-{0x00C00000, 0x00040000, "UEFI Stack",       AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+-{0x00C40000, 0x00010000, "CPU Vectors",      AddMem, SYS_MEM, SYS_MEM_CAP, BsCode, WRITE_BACK},
+-{0x00C50000, 0x000B0000, "Reser. Cached 0",  AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+-{0x00D00000, 0x07300000, "HLOS 1",           AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK},
+-{0x08000000, 0x07700000, "PIL_REGION",       AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, NS_DEVICE},
+-{0x0F700000, 0x00300000, "TZ Apps",          AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, NS_DEVICE},
+-{0x0FA00000, 0x00100000, "SMEM",             AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED},
+-{0x0FB00000, 0x00100000, "HLOS 2",           AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK},
+-{0x0FC00000, 0x00300000, "NonRelocateable 0",AddMem, SYS_MEM, SYS_MEM_CAP, Reserv, NS_DEVICE},
+-{0x0FF00000, 0x00300000, "BGRT Logo",        AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
+-{0x10200000, 0x4FE00000, "HLOS 5",           AddMem, SYS_MEM, SYS_MEM_CAP, Conv,   WRITE_BACK},
+-//------------- Other Memory Regions ------
+-{0xFE800000, 0x00004000, "IMEM Boot Base",   NoHob,  SYS_MEM, INITIALIZED, Conv,   NS_DEVICE},
+-{0xFC42B000, 0x00001000, "IMEM Cookie Base", AddDev, MMAP_IO, INITIALIZED, Conv,   NS_DEVICE},
+-{0xFE805000, 0x00001000, "IMEM Cookie Base2",AddDev, MMAP_IO, INITIALIZED, Conv,   NS_DEVICE},
+-{0xFE805000, 0x00001000, "RPM CODE_DATARAM Dump 2", HobOnlyNoCacheSetting, MMAP_IO, INITIALIZED, Conv,   NS_DEVICE},
+-//------------- Register Regions ----------
+-{0xF9000000, 0x02000000, "REG 1",           AddDev, MMAP_IO,  UNCACHEABLE, MmIO,   NS_DEVICE},
+-{0xFC400000, 0x00002000, "REG 2",           AddDev, MMAP_IO,  UNCACHEABLE, MmIO,   NS_DEVICE},
+-{0xFC428000, 0x00008000, "REG 3",           AddDev, MMAP_IO,  UNCACHEABLE, MmIO,   NS_DEVICE},
+-{0xFC4AB000, 0x00001000, "REG 4",           AddDev, MMAP_IO,  UNCACHEABLE, MmIO,   NS_DEVICE},
+-{0xFC4C0000, 0x00040000, "REG 5",           AddDev, MMAP_IO,  UNCACHEABLE, MmIO,   NS_DEVICE},
+-{0xFD400000, 0x00D00000, "REG 6",           AddDev, MMAP_IO,  UNCACHEABLE, MmIO,   NS_DEVICE},
+-{0xFC4B8000, 0x00008000, "REG 7",           AddDev, MMAP_IO,  UNCACHEABLE, MmIO,   NS_DEVICE},
+-{0xFC4A9000, 0x00008000, "REG 8",           AddDev, MMAP_IO,  UNCACHEABLE, MmIO,   NS_DEVICE},
+-
+-//------------- Terminator for MMU ----------
++{0x80000000, 0x00200000, "HLOS 0", AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK},
++{0x80200000, 0x00100000, "UEFI FD", AddMem, SYS_MEM, SYS_MEM_CAP, BsCode, WRITE_BACK},
++{0x80300000, 0x00900000, "HLOS low", AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK},
++{0x80C00000, 0x00040000, "UEFI Stack", AddMem, SYS_MEM, SYS_MEM_CAP, BsData, WRITE_BACK},
++{0x80C40000, 0x00010000, "CPU Vectors", AddMem, SYS_MEM, SYS_MEM_CAP, BsCode, WRITE_BACK},
++{0x80C50000, 0x023B0000, "HLOS 1", AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK},
++{0x83000000, 0x00C00000, "Display Reserved", AddMem, MEM_RES, WRITE_THROUGH, MaxMem, WRITE_THROUGH},
++{0x83C00000, 0x02400000, "HLOS 2", AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK},
++{0x86000000, 0x08000000, "Firmware", AddMem, MEM_RES, UNCACHEABLE, Reserv, UNCACHED_UNBUFFERED},
++{0x8E000000, 0x32000000, "HLOS 3", AddMem, SYS_MEM, SYS_MEM_CAP, Conv, WRITE_BACK},
++{0x00400000, 0x0FC00000, "Peripherals", AddDev, MMAP_IO, UNCACHEABLE, MmIO, NS_DEVICE},
+ {0, 0, "Terminator", 0, 0, 0, 0, 0}
+-
+ };
+ 
+ #endif
+diff --git a/MSM8909Pkg/Include/Platform/iomap.h b/MSM8909Pkg/Include/Platform/iomap.h
+index b37a6e9..3c53b22 100644
+--- a/MSM8909Pkg/Include/Platform/iomap.h
++++ b/MSM8909Pkg/Include/Platform/iomap.h
+@@ -42,7 +42,7 @@
+ #define APPS_SS_BASE                0xF9000000
+ 
+ #define SYSTEM_IMEM_BASE            0xFE800000
+-#define MSM_SHARED_IMEM_BASE        0xFE805000
++#define MSM_SHARED_IMEM_BASE 0x08600000
+ 
+ #define RESTART_REASON_ADDR         (MSM_SHARED_IMEM_BASE + 0x65C)
+ #define DLOAD_MODE_ADDR             (MSM_SHARED_IMEM_BASE + 0x0)
+@@ -52,10 +52,10 @@
+ #define BS_INFO_ADDR                         (MSM_SHARED_IMEM_BASE + BS_INFO_OFFSET)
+ #define MPM2_MPM_SLEEP_TIMETICK_COUNT_VAL    0xFC4A3000
+ 
+-#define MSM_GIC_DIST_BASE           APPS_SS_BASE
+-#define MSM_GIC_CPU_BASE            (APPS_SS_BASE + 0x2000)
+-#define APPS_APCS_QTMR_AC_BASE      (APPS_SS_BASE + 0x00020000)
+-#define APPS_APCS_F0_QTMR_V1_BASE   (APPS_SS_BASE + 0x00021000)
++#define MSM_GIC_DIST_BASE 0x0B000000
++#define MSM_GIC_CPU_BASE 0x0B002000
++#define APPS_APCS_QTMR_AC_BASE 0x0B020000
++#define APPS_APCS_F0_QTMR_V1_BASE 0x0B021000
+ #define QTMR_BASE                   APPS_APCS_F0_QTMR_V1_BASE
+ 
+ #define PERIPH_SS_BASE              0xF9800000
+diff --git a/MSM8909Pkg/Include/Resources/font5x12.h b/MSM8909Pkg/Include/Resources/font5x12.h
+index de80394..f3c3264 100644
+--- a/MSM8909Pkg/Include/Resources/font5x12.h
++++ b/MSM8909Pkg/Include/Resources/font5x12.h
+@@ -32,7 +32,7 @@
+ #define FONT_WIDTH		5
+ #define FONT_HEIGHT		12
+ 
+-#define SCALE_FACTOR	1
++#define SCALE_FACTOR	2
+ 
+ unsigned font5x12[] = {
+     0x00000000, 0x00000000,
+diff --git a/MSM8909Pkg/Library/MSM8909PkgLib/MSM8909PkgMem.c b/MSM8909Pkg/Library/MSM8909PkgLib/MSM8909PkgMem.c
+index 42b4172..7b5075d 100644
+--- a/MSM8909Pkg/Library/MSM8909PkgLib/MSM8909PkgMem.c
++++ b/MSM8909Pkg/Library/MSM8909PkgLib/MSM8909PkgMem.c
+@@ -56,7 +56,7 @@ ArmPlatformGetVirtualMemoryMap (
+ {
+   //TO-DO:ADD MEMORY MAP HERE
+     PARM_MEMORY_REGION_DESCRIPTOR_EX MemoryDescriptorEx = gDeviceMemoryDescriptorEx;
+-    ARM_MEMORY_REGION_DESCRIPTOR MemoryDescriptor[MAX_ARM_MEMORY_REGION_DESCRIPTOR_COUNT];
++    STATIC ARM_MEMORY_REGION_DESCRIPTOR MemoryDescriptor[MAX_ARM_MEMORY_REGION_DESCRIPTOR_COUNT];
+     UINTN Index = 0;
+ 
+     // Run through each memory descriptor
+diff --git a/MSM8909Pkg/Library/ResetSystemLib/ResetSystemLib.c b/MSM8909Pkg/Library/ResetSystemLib/ResetSystemLib.c
+index 2fee264..833dc8b 100644
+--- a/MSM8909Pkg/Library/ResetSystemLib/ResetSystemLib.c
++++ b/MSM8909Pkg/Library/ResetSystemLib/ResetSystemLib.c
+@@ -1,137 +1,19 @@
+-/** @file
+-  Support ResetSystem Runtime call using PSCI calls
+-
+-  Note: A similar library is implemented in
+-  ArmVirtPkg/Library/ArmVirtualizationPsciResetSystemLib
+-  So similar issues might exist in this implementation too.
+-
+-  Copyright (c) 2008 - 2009, Apple Inc. All rights reserved.<BR>
+-  Copyright (c) 2013-2015, ARM Ltd. All rights reserved.<BR>
+-  Copyright (c) 2014, Linaro Ltd. All rights reserved.<BR>
+-
+-  This program and the accompanying materials
+-  are licensed and made available under the terms and conditions of the BSD License
+-  which accompanies this distribution.  The full text of the license may be found at
+-  http://opensource.org/licenses/bsd-license.php
+-
+-  THE PROGRAM IS DISTRIBUTED UNDER THE BSD LICENSE ON AN "AS IS" BASIS,
+-  WITHOUT WARRANTIES OR REPRESENTATIONS OF ANY KIND, EITHER EXPRESS OR IMPLIED.
+-
+-**/
+-
+ #include <PiDxe.h>
+-
+ #include <Library/BaseLib.h>
+-#include <Library/DebugLib.h>
+-#include <Library/EfiResetSystemLib.h>
+-#include <Library/UefiBootServicesTableLib.h>
+-
+-#include <Library/LKEnvLib.h>
+ #include <Library/IoLib.h>
+-#include <Library/dload_util.h>
+-#include <Library/QcomPm8x41Lib.h>
+-
+-#include <Platform/iomap.h>
+-#include <Chipset/reboot.h>
+-
+-STATIC VOID shutdown_device(VOID)
+-{
+-	/* Configure PMIC for shutdown. */
+-	gPm8x41->pm8x41_reset_configure(PON_PSHOLD_SHUTDOWN);
+-
+-	/* Drop PS_HOLD for MSM */
+-	writel(0x00, MPM2_MPM_PS_HOLD);
+-
+-	mdelay(5000);
+-
+-	DEBUG((EFI_D_ERROR, "Shutdown failed\n"));
+-
+-	ASSERT(0);
+-}
+-
+-STATIC VOID reboot_device(UINTN reboot_reason)
+-{
+-	UINT8 reset_type = 0;
+-	UINT32 restart_reason_addr;
+-
+-	restart_reason_addr = RESTART_REASON_ADDR;
+-
+-	/* Write the reboot reason */
+-	writel(reboot_reason, restart_reason_addr);
+-
+-	if((reboot_reason == FASTBOOT_MODE) || (reboot_reason == DLOAD) || (reboot_reason == RECOVERY_MODE))
+-	reset_type = PON_PSHOLD_WARM_RESET;
+-	else
+-	reset_type = PON_PSHOLD_HARD_RESET;
+-
+-	gPm8x41->pm8x41_reset_configure(reset_type);
+-
+-	/* Drop PS_HOLD for MSM */
+-	writel(0x00, MPM2_MPM_PS_HOLD);
+-
+-	mdelay(5000);
+-
+-	DEBUG((EFI_D_ERROR, "Rebooting failed\n"));
+-}
+-
+-/**
+-  Resets the entire platform.
++#include <Library/EfiResetSystemLib.h>
+ 
+-  @param  ResetType             The type of reset to perform.
+-  @param  ResetStatus           The status code for the reset.
+-  @param  DataSize              The size, in bytes, of WatchdogData.
+-  @param  ResetData             For a ResetType of EfiResetCold, EfiResetWarm, or
+-                                EfiResetShutdown the data buffer starts with a Null-terminated
+-                                Unicode string, optionally followed by additional binary data.
++#define MSM8909_PS_HOLD 0x004AB000 /* qcom,pshold en el arbol de dispositivo */
+ 
+-**/
+-EFI_STATUS
+-EFIAPI
+-LibResetSystem (
+-  IN EFI_RESET_TYPE   ResetType,
+-  IN EFI_STATUS       ResetStatus,
+-  IN UINTN            DataSize,
+-  IN CHAR16           *ResetData OPTIONAL
+-  )
++EFI_STATUS EFIAPI LibResetSystem (IN EFI_RESET_TYPE ResetType, IN EFI_STATUS ResetStatus,
++                                  IN UINTN DataSize, IN CHAR16 *ResetData OPTIONAL)
+ {
+-	switch (ResetType) {
+-	case EfiResetPlatformSpecific:
+-	// Map the platform specific reset as reboot
+-	case EfiResetWarm:
+-	// Issue cold reset
+-	case EfiResetCold:
+-	// Issue cold reset
+-		reboot_device(0);
+-		break;
+-	case EfiResetShutdown:
+-		shutdown_device();
+-		break;
+-	default:
+-		ASSERT (FALSE);
+-		return EFI_UNSUPPORTED;
+-	}
+-
+-	// We should never be here
+-	DEBUG ((EFI_D_ERROR, "%a: PMIC Reset failed\n", __FUNCTION__));
+-	CpuDeadLoop ();
+-	return EFI_UNSUPPORTED;
++  MmioWrite32 (MSM8909_PS_HOLD, 0);
++  CpuDeadLoop ();
++  return EFI_UNSUPPORTED;
+ }
+ 
+-/**
+-  Initialize any infrastructure required for LibResetSystem () to function.
+-
+-  @param  ImageHandle   The firmware allocated handle for the EFI image.
+-  @param  SystemTable   A pointer to the EFI System Table.
+-
+-  @retval EFI_SUCCESS   The constructor always returns EFI_SUCCESS.
+-
+-**/
+-EFI_STATUS
+-EFIAPI
+-LibInitializeResetSystem (
+-  IN EFI_HANDLE        ImageHandle,
+-  IN EFI_SYSTEM_TABLE  *SystemTable
+-  )
++EFI_STATUS EFIAPI LibInitializeResetSystem (IN EFI_HANDLE ImageHandle, IN EFI_SYSTEM_TABLE *SystemTable)
+ {
+-	return EFI_SUCCESS;
++  return EFI_SUCCESS;
+ }
+diff --git a/MSM8909Pkg/Library/ResetSystemLib/ResetSystemLib.inf b/MSM8909Pkg/Library/ResetSystemLib/ResetSystemLib.inf
+index 592b84e..8e7fb52 100644
+--- a/MSM8909Pkg/Library/ResetSystemLib/ResetSystemLib.inf
++++ b/MSM8909Pkg/Library/ResetSystemLib/ResetSystemLib.inf
+@@ -35,9 +35,3 @@
+ [LibraryClasses]
+   BaseLib
+   IoLib
+-  ArmLib
+-  DebugLib
+-  UefiBootServicesTableLib
+-  TimerLib
+-  DloadUtilLib
+-  Pm8x41Lib
+\ No newline at end of file
+diff --git a/MSM8909Pkg/MSM8909Pkg.dsc b/MSM8909Pkg/MSM8909Pkg.dsc
+index 99340ba..8157436 100644
+--- a/MSM8909Pkg/MSM8909Pkg.dsc
++++ b/MSM8909Pkg/MSM8909Pkg.dsc
+@@ -92,7 +92,7 @@
+   VarCheckLib|MdeModulePkg/Library/VarCheckLib/VarCheckLib.inf
+ 
+   # SimpleFbDxe
+-   FrameBufferBltLib|MSM8909Pkg/Library/FrameBufferBltLib/FrameBufferBltLib.inf
++   FrameBufferBltLib|MdeModulePkg/Library/FrameBufferBltLib/FrameBufferBltLib.inf
+   
+     # Platform Drivers
+ !if $(USE_SCREEN_FOR_SERIAL_OUTPUT) == 1
+@@ -116,33 +116,17 @@
+   PrePiHobListPointerLib|ArmPlatformPkg/Library/PrePiHobListPointerLib/PrePiHobListPointerLib.inf
+ 
+   # SoC Drivers
+-  GpioTlmmLib|MSM8909Pkg/Drivers/GpioTlmmDxe/GpioTlmmImplLib.inf
+-  SpmiLib|MSM8909Pkg/Drivers/SpmiDxe/SpmiImplLib.inf
+-  Pm8x41Lib|MSM8909Pkg/Drivers/Pm8x41Dxe/Pm8x41ImplLib.inf
+-  ClockLib|MSM8909Pkg/Drivers/ClockDxe/ClockImplLib.inf
+ 
+ 
+ [LibraryClasses.common.DXE_DRIVER]
+   # SoC Drivers
+   QcomDxeTimerLib|MSM8909Pkg/Library/QTimerLib/QcomQTimerDxeTimerLib.inf
+-  GpioTlmmLib|MSM8909Pkg/Drivers/GpioTlmmDxe/GpioTlmmLib.inf
+-  SpmiLib|MSM8909Pkg/Drivers/SpmiDxe/SpmiLib.inf
+-  Pm8x41Lib|MSM8909Pkg/Drivers/Pm8x41Dxe/Pm8x41Lib.inf
+-  ClockLib|MSM8909Pkg/Drivers/ClockDxe/ClockImplLib.inf
+ 
+ [LibraryClasses.common.UEFI_APPLICATION]
+   # SoC Drivers
+-  GpioTlmmLib|MSM8909Pkg/Drivers/GpioTlmmDxe/GpioTlmmLib.inf
+-  SpmiLib|MSM8909Pkg/Drivers/SpmiDxe/SpmiLib.inf
+-  Pm8x41Lib|MSM8909Pkg/Drivers/Pm8x41Dxe/Pm8x41Lib.inf
+-  ClockLib|MSM8909Pkg/Drivers/ClockDxe/ClockImplLib.inf
+ 
+ [LibraryClasses.common.UEFI_DRIVER]
+   # SoC Drivers
+-  GpioTlmmLib|MSM8909Pkg/Drivers/GpioTlmmDxe/GpioTlmmLib.inf
+-  SpmiLib|MSM8909Pkg/Drivers/SpmiDxe/SpmiLib.inf
+-  Pm8x41Lib|MSM8909Pkg/Drivers/Pm8x41Dxe/Pm8x41Lib.inf
+-  ClockLib|MSM8909Pkg/Drivers/ClockDxe/ClockImplLib.inf
+ 
+ 
+ ################################################################################
+@@ -170,8 +154,8 @@
+   #
+   # ARM General Interrupt Controller
+   #
+-  gArmTokenSpaceGuid.PcdGicDistributorBase|0xf9000000
+-  gArmTokenSpaceGuid.PcdGicInterruptInterfaceBase|0xf9002000
++  gArmTokenSpaceGuid.PcdGicDistributorBase|0x0B000000
++  gArmTokenSpaceGuid.PcdGicInterruptInterfaceBase|0x0B002000
+ 
+   # SoC Drivers GPIO TLMM
+   gQcomTokenSpaceGuid.PcdGpioTlmmBaseAddress|0xFD510000
+@@ -219,8 +203,10 @@
+   # SoC Drivers Misc
+   gQcomTokenSpaceGuid.PcdGicSpiStart|32
+ 
+-  gArmTokenSpaceGuid.PcdArmArchTimerIntrNum|0x12
+-  gArmTokenSpaceGuid.PcdArmArchTimerVirtIntrNum|0x13
++  gArmTokenSpaceGuid.PcdArmArchTimerIntrNum|19
++  gArmTokenSpaceGuid.PcdArmArchTimerVirtIntrNum|20
++  gArmTokenSpaceGuid.PcdArmArchTimerSecIntrNum|18
++  gArmTokenSpaceGuid.PcdArmArchTimerHypIntrNum|17
+ 
+   # GUID of the UI app
+   gEfiMdeModulePkgTokenSpaceGuid.PcdBootManagerMenuFile|{ 0x21, 0xaa, 0x2c, 0x46, 0x14, 0x76, 0x03, 0x45, 0x83, 0x6e, 0x8a, 0xb6, 0xf4, 0x66, 0x23, 0x31 }
+@@ -309,15 +295,8 @@
+   #
+ 
+   # SoC Drivers (Cross-referenced from EFIDroid and Ben)
+-  MSM8909Pkg/Drivers/BamDxe/BamDxe.inf
+-  MSM8909Pkg/Drivers/GpioTlmmDxe/GpioTlmmDxe.inf
+-  MSM8909Pkg/Drivers/GpioTlmmInterruptDxe/GpioTlmmInterruptDxe.inf
+-  MSM8909Pkg/Drivers/SpmiDxe/SpmiDxe.inf
+-  MSM8909Pkg/Drivers/Pm8x41Dxe/Pm8x41Dxe.inf
+ #  MSM8909Pkg/Drivers/GenericKeypadDeviceDxe/GenericKeypadDeviceDxe.inf
+ #  MSM8909Pkg/Drivers/KeypadDxe/KeypadDxe.inf
+-  MSM8909Pkg/Drivers/ClockDxe/ClockDxe.inf
+-  MSM8909Pkg/Drivers/SdhciMMCHSDxe/SdhciMMCHS.inf
+ 
+   #
+   # Virtual Keyboard
+@@ -327,23 +306,21 @@
+   #
+   # Platform Dxes
+   #
+-  MSM8909Pkg/Drivers/MSM8909PkgDxe/MSM8909PkgDxe.inf
+   MSM8909Pkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
++  MSM8909Pkg/Drivers/SdCardDxe/SdCardDxe.inf
++  MSM8909Pkg/Drivers/KeysDxe/KeysDxe.inf
+   MSM8909Pkg/Drivers/LogoDxe/LogoDxe.inf
+   #
+   # USB Host Support
+   #
+-  MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+ 
+   #
+   # USB Mass Storage Support
+   #
+-  MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
+ 
+   #
+   # USB Peripheral Support
+   #
+-  EmbeddedPkg/Drivers/AndroidFastbootTransportUsbDxe/FastbootTransportUsbDxe.inf
+ 
+   #
+   # Fastboot
+@@ -362,15 +339,10 @@
+   #
+   # ACPI Support
+   #
+-  MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+-  MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
+-  MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
+ 
+   #
+   # SMBIOS Support
+   #
+-  MSM8909Pkg/Drivers/SmbiosPlatformDxe/SmbiosPlatformDxe.inf
+-  MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
+ 
+   #
+   # Bds
+@@ -414,3 +386,4 @@
+ !ifdef $(INCLUDE_TFTP_COMMAND)
+   ShellPkg/DynamicCommand/TftpDynamicCommand/TftpDynamicCommand.inf
+ !endif #$(INCLUDE_TFTP_COMMAND)
++
+diff --git a/MSM8909Pkg/MSM8909Pkg.fdf b/MSM8909Pkg/MSM8909Pkg.fdf
+index d4d49da..2945d06 100644
+--- a/MSM8909Pkg/MSM8909Pkg.fdf
++++ b/MSM8909Pkg/MSM8909Pkg.fdf
+@@ -25,7 +25,7 @@
+ ################################################################################
+ 
+ [FD.MSM8909PKG_UEFI]
+-BaseAddress   = 0x00200000|gArmTokenSpaceGuid.PcdFdBaseAddress  # The base address of the Firmware in NOR Flash.
++BaseAddress   = 0x80200000|gArmTokenSpaceGuid.PcdFdBaseAddress  # The base address of the Firmware in NOR Flash.
+ Size          = 0x00100000|gArmTokenSpaceGuid.PcdFdSize         # The size in bytes of the FLASH Device
+ ErasePolarity = 1
+ 
+@@ -110,8 +110,6 @@ READ_LOCK_STATUS   = TRUE
+   INF MdeModulePkg/Universal/Console/ConPlatformDxe/ConPlatformDxe.inf
+   INF MdeModulePkg/Universal/Console/ConSplitterDxe/ConSplitterDxe.inf
+   INF MdeModulePkg/Universal/Console/GraphicsConsoleDxe/GraphicsConsoleDxe.inf
+-  INF MdeModulePkg/Universal/Console/TerminalDxe/TerminalDxe.inf
+-  INF MdeModulePkg/Universal/SerialDxe/SerialDxe.inf
+ 
+   INF ArmPkg/Drivers/ArmGic/ArmGicDxe.inf
+   INF ArmPkg/Drivers/TimerDxe/TimerDxe.inf
+@@ -132,36 +130,27 @@ READ_LOCK_STATUS   = TRUE
+   #
+   # Platform Dxes
+   #
+-  INF MSM8909Pkg/Drivers/MSM8909PkgDxe/MSM8909PkgDxe.inf
+   INF MSM8909Pkg/Drivers/SimpleFbDxe/SimpleFbDxe.inf
++  INF MSM8909Pkg/Drivers/SdCardDxe/SdCardDxe.inf
++  INF MSM8909Pkg/Drivers/KeysDxe/KeysDxe.inf
+   INF MSM8909Pkg/Drivers/LogoDxe/LogoDxe.inf
+ 
+   # SoC Drivers (Cross-referenced from EFIDroid and Ben)
+-  INF MSM8909Pkg/Drivers/BamDxe/BamDxe.inf
+-  INF MSM8909Pkg/Drivers/GpioTlmmDxe/GpioTlmmDxe.inf
+-  INF MSM8909Pkg/Drivers/GpioTlmmInterruptDxe/GpioTlmmInterruptDxe.inf
+-  INF MSM8909Pkg/Drivers/SpmiDxe/SpmiDxe.inf
+-  INF MSM8909Pkg/Drivers/Pm8x41Dxe/Pm8x41Dxe.inf
+  #INF MSM8909Pkg/Drivers/GenericKeypadDeviceDxe/GenericKeypadDeviceDxe.inf
+  #INF MSM8909Pkg/Drivers/KeypadDxe/KeypadDxe.inf
+-  INF MSM8909Pkg/Drivers/ClockDxe/ClockDxe.inf
+-  INF MSM8909Pkg/Drivers/SdhciMMCHSDxe/SdhciMMCHS.inf
+ 
+ 
+   #
+   # USB Host Support
+   #
+-  INF MdeModulePkg/Bus/Usb/UsbBusDxe/UsbBusDxe.inf
+ 
+   #
+   # USB Mass Storage Support
+   #
+-  INF MdeModulePkg/Bus/Usb/UsbMassStorageDxe/UsbMassStorageDxe.inf
+ 
+   #
+   # USB Peripheral Support
+   #
+-  INF EmbeddedPkg/Drivers/AndroidFastbootTransportUsbDxe/FastbootTransportUsbDxe.inf
+ 
+   #
+   # Fastboot
+@@ -183,15 +172,10 @@ READ_LOCK_STATUS   = TRUE
+   #
+   # ACPI Support
+   #
+-  INF MdeModulePkg/Universal/Acpi/AcpiTableDxe/AcpiTableDxe.inf
+-  INF MdeModulePkg/Universal/Acpi/AcpiPlatformDxe/AcpiPlatformDxe.inf
+-  INF MdeModulePkg/Universal/Acpi/BootGraphicsResourceTableDxe/BootGraphicsResourceTableDxe.inf
+ 
+   #
+   # SMBIOS Support
+   #
+-  INF MSM8909Pkg/Drivers/SmbiosPlatformDxe/SmbiosPlatformDxe.inf
+-  INF MdeModulePkg/Universal/SmbiosDxe/SmbiosDxe.inf
+ 
+   # ACPI Tables
+ #  FILE FREEFORM = 7E374E25-8E01-4FEE-87F2-390C23C606CD {
+@@ -254,3 +238,5 @@ READ_LOCK_STATUS   = TRUE
+   }
+ 
+ !include MSM8909Pkg/CommonFdf.fdf.inc
++
++
+diff --git a/MSM8909Pkg/PrePi/Pi.c b/MSM8909Pkg/PrePi/Pi.c
+index 1d4e93d..44b377e 100644
+--- a/MSM8909Pkg/PrePi/Pi.c
++++ b/MSM8909Pkg/PrePi/Pi.c
+@@ -30,26 +30,13 @@ VOID EFIAPI ProcessLibraryConstructorList(VOID);
+ STATIC VOID UartInit(VOID)
+ {
+   /* Clear screen at new FB address */ 
+-  UINT8 *base = (UINT8 *)0x00400000ull;
+-  for (UINTN i = 0; i < 0x00800000; i++) {
++  volatile UINT8 *base = (UINT8 *)0x83200000;
++  for (UINTN i = 0; i < 720 * 1280 * 3; i++) {
+     base[i] = 0;
+   }
+-
+-/*Change screen format to 32BPP BGRA for Windows*/
+-  MmioWrite32(0xFD901E00 + 0x30, 0x000236FF);
+-  MmioWrite32(0xFD901E00 + 0x34, 0x03020001);
+-  MmioWrite32(0xFD901E00 + 0x24, 720*4);
+-  MmioWrite32(0xFD900600 + 0x18, (1 << (3)));
+-  
+-/* Move from old FB to the Windows Mobile platform one, so it fits with the UEFIplat */
+-  MmioWrite32(0xFD901E14,0x00400000);
+-  MmioWrite32(0xfd900618,0x00000001);
+-  MmioWrite32(0xfd900718,0x00000001); 
+-
+-
+   SerialPortInitialize();
+ 
+-  DEBUG((EFI_D_INFO, "\nTianoCore on MSM8226 (ARM)\n"));
++  DEBUG((EFI_D_INFO, "\nUEFI Alcatel Pop 4 (MSM8909)\n"));
+   DEBUG(
+       (EFI_D_INFO, "Firmware version %s built %a %a\n\n",
+        (CHAR16 *)PcdGetPtr(PcdFirmwareVersionString), __TIME__, __DATE__));
+@@ -87,7 +74,7 @@ VOID Main(IN VOID *StackBase, IN UINTN StackSize)
+       (EFI_D_INFO | EFI_D_LOAD,
+        "UEFI Memory Base = 0x%llx, Size = 0x%llx, Stack Base = 0x%llx, Stack "
+        "Size = 0x%llx\n",
+-       UefiMemoryBase, UefiMemorySize, StackBase, StackSize));
++       (UINT64)UefiMemoryBase, (UINT64)UefiMemorySize, (UINT64)(UINTN)StackBase, (UINT64)StackSize));
+ 
+   // Set up HOB
+   HobList = HobConstructor(
+@@ -111,7 +98,9 @@ VOID Main(IN VOID *StackBase, IN UINTN StackSize)
+   DEBUG((EFI_D_LOAD | EFI_D_INFO, "MMU configured from device config\n"));
+ 
+   // Initialize GIC
++    DEBUG((EFI_D_ERROR, "Iniciando GIC...\n"));
+     Status = QGicPeim();
++    DEBUG((EFI_D_ERROR, "GIC listo\n"));
+ 
+     if (EFI_ERROR(Status)) {
+       DEBUG((EFI_D_ERROR, "Failed to configure GIC\n"));
