@@ -3,7 +3,7 @@ Futuro port de Windows 10 ARM32 (Build 10.0.15035.0) (proveniente del Lumia 550)
 
 BIOS UEFI EXPERIMENTAL arrancable con la imagen fastboot de mi R.E.P.O (basada en EDEKA II)
 Versión V3 (Con log de botones en pantalla :P)
-
+(EN PRUEBAS, AUN NO FUNCIONA)
 uefi-pop4-v3.img
 
 Comparativa Técnica
